@@ -30,7 +30,7 @@ Tests: npm test (13/13 pass). Batch: node cli.js --batch examples-batch.csv --md
 Node.js (zero dependencies), Stellar Horizon REST API (testnet + public), stellar-sdk (Python, demo payment script only).
 
 ## Video
-Optional per rules — add only if time permits before 28/12 (screen recording, machine voice, no facecam).
+Optional per rules. Demo video built 21/12: video/stellar-tx-qa-demo.mp4 (77.7s, 1920x1080, screen-only, machine voice, PASS+FAIL+batch/profiles/proof links). YouTube upload pending Luân login — upload before submit 28/12 and paste link here.
 
 ## Self-score vs rubric (21/12, after innovation upgrade + public deploy)
 - Working product 30: 26 — real testnet tx verified 7/7, public live URL, UI+CLI+API, batch/profile/proof links, tests 13/13.

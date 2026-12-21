@@ -1,4 +1,3 @@
-node_modules/
-.venv/
+video/
 .testnet-keys.json
-*.log
+.venv/
