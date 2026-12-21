@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stellar Tx QA — Payment Proof Checker</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;background:#0b1020;color:#e8ecf8}
+input,select,button,textarea{padding:.6rem;border-radius:.5rem;border:1px solid #334;background:#141b33;color:#e8ecf8;width:100%;box-sizing:border-box;margin:.25rem 0 .8rem}
+button{background:#5b5bd6;cursor:pointer;font-weight:700;width:auto;padding:.6rem 1.2rem}
+button.secondary{background:#232c4d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 1rem}
+table{width:100%;border-collapse:collapse;margin-top:1rem}td,th{border:1px solid #334;padding:.5rem;text-align:left}
+.PASS{color:#4ade80;font-weight:700}.FAIL,.ERROR{color:#f87171;font-weight:700}.SKIP{color:#94a3b8}
+#verdict{font-size:2rem;font-weight:800;margin:1rem 0}
+a{color:#93c5fd}code{word-break:break-all}.row{display:flex;gap:.5rem;flex-wrap:wrap}
+</style></head><body>
+<h1>Stellar Tx QA</h1>
+<p>Paste a Stellar transaction hash and what the payment <em>should</em> have been. Get a QA-style PASS/FAIL proof report, verified live against Horizon. Save expectation profiles for repeat invoices, verify a whole batch at once, or share a proof link anyone can re-run.</p>
+<div class="row">
+<button class="secondary" id="samplePass">Try sample PASS</button>
+<button class="secondary" id="sampleFail">Try sample FAIL</button>
+</div>
+<label>Tx hash<input id="hash" placeholder="64-char hex transaction hash"></label>
+<div class="grid">
+<label>Network<select id="network"><option>testnet</option><option>public</option></select></label>
+<label>Expected amount<input id="amount" placeholder="e.g. 12.5"></label>
+<label>Expected asset<input id="asset" placeholder="XLM or USDC:G..."></label>
+<label>Amount tolerance<input id="tolerance" placeholder="0"></label>
+<label>Expected destination<input id="destination" placeholder="G..."></label>
+<label>Expected source<input id="source" placeholder="G..."></label>
+<label>Expected memo<input id="memo" placeholder="invoice-001"></label>
+</div>
+<h3>Expectation profile</h3>
+<div class="grid">
+<label>Saved profiles<select id="profiles"><option value="">— none —</option></select></label>
+<label>Profile name<input id="profileName" placeholder="e.g. Monthly rent invoice"></label>
+</div>
+<div class="row"><button class="secondary" id="saveProfile">Save profile</button><button class="secondary" id="deleteProfile">Delete profile</button></div>
+<div class="row"><button id="go">Verify payment</button><button class="secondary" id="share" style="display:none">Copy shareable proof link</button><button class="secondary" id="dl" style="display:none">Download Markdown report</button></div>
+<div id="verdict"></div><div id="out"></div>
+<h2>Batch reconciliation</h2>
+<p>One payment per line: <code>hash,amount,memo</code> — or CSV with header <code>hash,amount,asset,destination,source,memo,network</code>.</p>
+<textarea id="batch" rows="6" placeholder="5d9e1c96…,12.5,invoice-001"></textarea>
+<div class="row"><button id="goBatch">Verify batch</button><button class="secondary" id="dlBatch" style="display:none">Download batch Markdown</button></div>
+<div id="batchOut"></div>
+<script type="module">
+import { fetchTxReport, reportToMarkdown, parseBatchInput, verifyBatch, batchToMarkdown, proofParams, parseProofParams, normalizeProfile } from "./lib/verify.js";
+const $=id=>document.getElementById(id);
+const SAMPLE={hash:"5d9e1c9632edeb82682f542c348642460bc1d4a5d1fe7e057381aa2c7409bb8d",network:"testnet",amount:"12.5",asset:"XLM",memo:"invoice-001",destination:"GAI72BECBP3XYOZLJUWPOZLCK7B74X4LJUFIWYP2AI7AE67YDLXKEYN7",source:"GA3WUAHF5YB5FY6CT4H22M5YBGA6D3S5V2T5XSIYRJ5GF4TRRRAA44GX"};
+let lastReport=null,lastBatch=null;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function expectations(){const e={};["amount","asset","destination","source","memo"].forEach(k=>{if($(k).value.trim())e[k]=$(k).value.trim()});if(Number($("tolerance").value)>0)e.tolerance=Number($("tolerance").value);return e}
+async function verify(){
+  const hash=$("hash").value.trim(),network=$("network").value,exp=expectations();
+  $("verdict").textContent="Checking on-chain…";$("out").innerHTML="";
+  try{
+    const d=await fetchTxReport(hash,{network,expectations:exp});lastReport=d;
+    $("verdict").innerHTML=`<span class="${d.verdict}">${d.verdict}</span> <small>${esc(d.summary)}</small>`;
+    $("out").innerHTML=`<p>Ledger ${d.ledger} · ${esc(d.createdAt)} · <a href="${d.explorerUrl}" target="_blank" rel="noopener">View on explorer</a></p>
+    <table><tr><th>Check</th><th>Expected</th><th>Actual</th><th>Result</th></tr>
+    ${d.checks.map(c=>`<tr><td>${esc(c.name)}</td><td><code>${esc(c.expected)}</code></td><td><code>${esc(c.actual)}</code></td><td class="${c.status}">${c.status}</td></tr>`).join("")}</table>`;
+    $("dl").style.display="inline-block";$("share").style.display="inline-block";
+    history.replaceState(null,"","?"+proofParams({hash,network,expectations:exp}));
+  }catch(e){$("verdict").innerHTML=`<span class="FAIL">ERROR</span>`;$("out").textContent=e.message}
+}
+$("go").onclick=verify;
+function fill(v){Object.entries(v).forEach(([k,val])=>{if($(k))$(k).value=val})}
+$("samplePass").onclick=()=>{fill(SAMPLE);verify()};
+$("sampleFail").onclick=()=>{fill({...SAMPLE,amount:"99"});verify()};
+$("share").onclick=async()=>{await navigator.clipboard.writeText(location.href);$("share").textContent="Proof link copied ✓";setTimeout(()=>$("share").textContent="Copy shareable proof link",2000)};
+$("dl").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([reportToMarkdown(lastReport)],{type:"text/markdown"}));a.download="stellar-tx-qa-report.md";a.click()};
+// Profiles (localStorage)
+const loadProfiles=()=>JSON.parse(localStorage.getItem("stxqa-profiles")||"[]");
+function renderProfiles(){const ps=loadProfiles();$("profiles").innerHTML='<option value="">— none —</option>'+ps.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join("")}
+$("saveProfile").onclick=()=>{const p=normalizeProfile({name:$("profileName").value,network:$("network").value,...expectations()});const ps=loadProfiles().filter(x=>x.name!==p.name);ps.push(p);localStorage.setItem("stxqa-profiles",JSON.stringify(ps));renderProfiles();$("profiles").value=String(ps.length-1)};
+$("deleteProfile").onclick=()=>{const i=$("profiles").value;if(i==="")return;const ps=loadProfiles();ps.splice(Number(i),1);localStorage.setItem("stxqa-profiles",JSON.stringify(ps));renderProfiles()};
+$("profiles").onchange=()=>{const p=loadProfiles()[Number($("profiles").value)];if(!p)return;fill({network:p.network,amount:p.amount||"",asset:p.asset||"",destination:p.destination||"",source:p.source||"",memo:p.memo||"",tolerance:p.tolerance||"",profileName:p.name})};
+renderProfiles();
+// Batch
+$("goBatch").onclick=async()=>{
+  const items=parseBatchInput($("batch").value,$("network").value);
+  if(!items.length){$("batchOut").textContent="Paste at least one tx hash.";return}
+  $("batchOut").textContent=`Verifying ${items.length} payments…`;
+  lastBatch=await verifyBatch(items);
+  $("batchOut").innerHTML=`<p><b>${lastBatch.pass} PASS · ${lastBatch.fail} FAIL · ${lastBatch.error} ERROR</b> of ${lastBatch.total}</p>
+  <table><tr><th>Tx</th><th>Verdict</th><th>Summary</th><th>Failed checks</th></tr>
+  ${lastBatch.results.map(r=>`<tr><td><code>${esc(String(r.hash).slice(0,12))}…</code></td><td class="${r.verdict}">${r.verdict}</td><td>${esc(r.summary||r.error||"")}</td><td>${esc((r.failedChecks||[]).join(", "))}</td></tr>`).join("")}</table>`;
+  $("dlBatch").style.display="inline-block";
+};
+$("dlBatch").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([batchToMarkdown(lastBatch)],{type:"text/markdown"}));a.download="stellar-tx-qa-batch.md";a.click()};
+// Shareable proof link: auto-run
+const proof=parseProofParams(location.search);
+if(proof.hash){fill({hash:proof.hash,network:proof.network,...Object.fromEntries(Object.entries(proof.expectations).map(([k,v])=>[k,v||""]))});verify()}
+</script></body></html>

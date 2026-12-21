@@ -1,0 +1,3 @@
+{ "name": "Demo invoice", "network": "testnet", "amount": "12.5", "asset": "XLM", "memo": "invoice-001",
+  "destination": "GAI72BECBP3XYOZLJUWPOZLCK7B74X4LJUFIWYP2AI7AE67YDLXKEYN7",
+  "source": "GA3WUAHF5YB5FY6CT4H22M5YBGA6D3S5V2T5XSIYRJ5GF4TRRRAA44GX", "tolerance": 0 }
